@@ -198,3 +198,97 @@ for i, texto in enumerate(textos_para_predecir, 1):
         print(f"  {genero_nombre}: {probabilidad:.2%}")
 
     print("-" * 50)
+
+# Primero, asegúrate de tener el modelo y los preprocesadores cargados
+import numpy as np
+import tensorflow as tf
+from tensorflow.keras.models import load_model
+import pickle
+from google.colab import files
+
+# Cargar el modelo y preprocesadores (si no están ya cargados)
+try:
+    modelo = load_model('modelo_generos_literarios.h5')
+    with open('vectorizador_tfidf.pkl', 'rb') as f:
+        vectorizador = pickle.load(f)
+    with open('codificador_generos.pkl', 'rb') as f:
+        codificador = pickle.load(f)
+    print("✅ Modelo cargado exitosamente")
+except:
+    print("⚠️ No se encontraron los archivos del modelo. Cargándolos...")
+    uploaded = files.upload()
+    modelo = load_model('modelo_generos_literarios.h5')
+    with open('vectorizador_tfidf.pkl', 'rb') as f:
+        vectorizador = pickle.load(f)
+    with open('codificador_generos.pkl', 'rb') as f:
+        codificador = pickle.load(f)
+    print("✅ Modelo cargado exitosamente")
+
+# Función para predecir el género
+def predecir_genero(texto):
+    # Vectorizar el texto
+    texto_vectorizado = vectorizador.transform([texto])
+
+    # Hacer la predicción
+    prediccion = modelo.predict(texto_vectorizado)
+
+    # Obtener resultados
+    indice_predicho = np.argmax(prediccion)
+    genero_predicho = codificador.classes_[indice_predicho]
+    probabilidad = prediccion[0][indice_predicho] * 100
+
+    # Crear texto de resultado
+    resultado = f"<h3>Género predicho: {genero_predicho} (Probabilidad: {probabilidad:.2f}%)</h3>"
+    resultado += "<h4>Probabilidades por género:</h4>"
+    resultado += "<ul>"
+
+    # Ordenar géneros por probabilidad (de mayor a menor)
+    indices_ordenados = np.argsort(prediccion[0])[::-1]
+    for i in indices_ordenados:
+        genero_nombre = codificador.classes_[i]
+        probabilidad_valor = prediccion[0][i] * 100
+        resultado += f"<li>{genero_nombre}: {probabilidad_valor:.2f}%</li>"
+
+    resultado += "</ul>"
+
+    return resultado
+
+# Ahora creamos la interfaz con widgets de Colab
+from IPython.display import display, HTML, clear_output
+import ipywidgets as widgets
+
+# Crear widgets
+texto_input = widgets.Textarea(
+    value='Una psicóloga criminalista es asignada al caso de un asesino en serie que imita crímenes de famosas películas de terror...',
+    placeholder='Escribe o pega el texto aquí',
+    description='Texto:',
+    layout=widgets.Layout(width='90%', height='150px')
+)
+
+boton_predecir = widgets.Button(
+    description='Predecir Género',
+    button_style='success',
+    tooltip='Haz clic para predecir el género'
+)
+
+output = widgets.Output()
+
+# Función para manejar el clic del botón
+def on_boton_click(b):
+    with output:
+        clear_output()
+        texto = texto_input.value
+        if texto.strip() == '':
+            print("⚠️ Por favor, ingresa un texto para analizar.")
+        else:
+            resultado = predecir_genero(texto)
+            display(HTML(resultado))
+
+# Conectar el botón a la función
+boton_predecir.on_click(on_boton_click)
+
+# Mostrar la interfaz
+display(HTML("<h2>Clasificador de Géneros Literarios</h2>"))
+display(texto_input)
+display(boton_predecir)
+display(output)
